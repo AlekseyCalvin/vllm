@@ -95,18 +95,6 @@ pub fn test_tools() -> Vec<Tool> {
     ]
 }
 
-/// A parser constructor with the parser type erased.
-#[cfg(test)]
-pub type BoxedCreator = Box<dyn Fn(ToolParserContext<'_>) -> super::Result<Box<dyn ToolParser>>>;
-
-/// Erase the parser type of `create`, for tables of parser types.
-#[cfg(test)]
-pub fn create_boxed<P: ToolParser + 'static>(
-    create: fn(ToolParserContext<'_>) -> super::Result<P>,
-) -> BoxedCreator {
-    Box::new(move |ctx| Ok(Box::new(create(ctx)?)))
-}
-
 /// A tokenizer for parsers that do not resolve any tokens.
 pub fn test_tokenizer() -> DynTokenizer {
     Arc::new(TestTokenizer::new())
