@@ -6,6 +6,8 @@ use vllm_tokenizer::DecodedText;
 #[cfg(test)]
 use vllm_tokenizer::{DynTokenizer, Tokenizer};
 
+#[cfg(test)]
+use super::{Result, ToolParserContext};
 use super::{ToolParser, ToolParserOutput};
 use crate::tool::Tool;
 
@@ -90,6 +92,18 @@ pub fn test_tools() -> Vec<Tool> {
             defer_loading: None,
         },
     ]
+}
+
+/// A parser constructor with the parser type erased.
+#[cfg(test)]
+pub type BoxedCreator = Box<dyn Fn(ToolParserContext<'_>) -> Result<Box<dyn ToolParser>>>;
+
+/// Erase the parser type of `create`, for tables of parser types.
+#[cfg(test)]
+pub fn create_boxed<P: ToolParser + 'static>(
+    create: fn(ToolParserContext<'_>) -> Result<P>,
+) -> BoxedCreator {
+    Box::new(move |ctx| Ok(Box::new(create(ctx)?)))
 }
 
 /// A tokenizer for parsers that do not resolve any tokens.
