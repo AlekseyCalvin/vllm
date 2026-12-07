@@ -173,8 +173,8 @@ class InklingConvState(nn.Module, AttentionLayerBase):
         )
         vllm_config = get_current_vllm_config()
         self._dtype = vllm_config.model_config.dtype
-        assert self._dtype == torch.bfloat16, (
-            f"sconv SWA cache supports bfloat16 only, got {self._dtype}"
+        assert self._dtype in (torch.bfloat16, torch.float16), (
+            f"sconv SWA cache supports 16-bit floats only, got {self._dtype}"
         )
         # Register in the forward context so the runner enumerates this owner as
         # an attention-like layer (get_kv_cache_config / get_attn_backend).

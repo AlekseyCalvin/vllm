@@ -24,6 +24,7 @@ The fork's own changes are the `BISTRO`-marked blocks in:
 - `vllm/models/inkling2/nvidia/attention.py` - FP16 KV cache on every capability;
 - `vllm/models/inkling2/nvidia/loop.py` - the message controller runs in the model dtype;
 - `vllm/models/inkling2/nvidia/dspark.py` - the LM-head dtype check accepts FP16;
+- `vllm/models/inkling/nvidia/sconv_swa_attn.py` - the shared short-conv state cache accepts FP16 as well as BF16;
 - `vllm/models/inkling2/nvidia/ops/*.py` - `if PDL:` guards around programmatic dependent launch
   (`ops/pdl.py` is the switch: Hopper and up waits, below it the kernels run in issue order).
 
