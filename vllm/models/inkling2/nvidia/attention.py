@@ -110,6 +110,15 @@ class Inkling2AttentionBackend(FlashAttentionBackend):
     def get_builder_cls() -> type[FlashAttentionMetadataBuilder]:
         return Inkling2AttentionMetadataBuilder
 
+    @classmethod
+    def supports_compute_capability(cls, capability) -> bool:
+        # Inkling2's attention math is its own Triton kernels (attention_prologue, block/rel decode); the
+        # FlashAttention base supplies only the paged metadata and cache layout, which are plain indexing, so
+        # Turing runs it in FP16. FlashAttention's own kernels are never called by this model.
+        from vllm.platforms.interface import DeviceCapability
+
+        return capability >= DeviceCapability(7, 5)
+
 
 def _kv_cache_layer_config(
     vllm_config: VllmConfig,
