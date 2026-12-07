@@ -9,6 +9,7 @@ import torch
 from vllm.triton_utils import tl, tldevice, triton
 
 from .block_scales import _scale_offsets
+from .pdl import PDL
 
 
 @triton.jit
@@ -51,7 +52,8 @@ def _store_mxfp8_block(
 
 @triton.jit
 def _mxfp8_quantize_kernel(X, Y, S, M, N: tl.constexpr, BLOCK: tl.constexpr):
-    tl.extra.cuda.gdc_wait()
+    if PDL:
+        tl.extra.cuda.gdc_wait()
     for r in range(tl.program_id(0), M, tl.num_programs(0)):
         row = tl.cast(r, tl.int64)
         cols = tl.program_id(1) * BLOCK + tl.arange(0, BLOCK)

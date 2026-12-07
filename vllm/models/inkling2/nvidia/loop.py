@@ -61,8 +61,10 @@ class Inkling2MessageController(nn.Module):
         """fp32 `(T, D)` `dest` and `message` -> fp32 `(T, D)`."""
         pair = torch.stack((dest, message), dim=1)
         pair = pair * torch.rsqrt(pair.square().mean(-1, keepdim=True) + 1e-6)
-        normalized = pair.to(torch.bfloat16).flatten(1)
-        hidden = linear_k_groups(normalized, self.down_weight, torch.bfloat16)
+        # The controller runs in the model's dtype: BF16 on Ampere and up, FP16 on Turing.
+        dtype = self.down_weight.dtype
+        normalized = pair.to(dtype).flatten(1)
+        hidden = linear_k_groups(normalized, self.down_weight, dtype)
         gain = torch.mm(hidden, self.gain_weight.t(), out_dtype=torch.float32)
         forget = torch.mm(hidden, self.forget_weight.t(), out_dtype=torch.float32)
         return (1.0 - torch.tanh(forget)) * dest + torch.tanh(gain) * message
@@ -85,15 +87,19 @@ class Inkling2LoopDecoderLayer(Inkling2DecoderLayer):
         assert config.loop_config is not None
         rank, width = config.loop_config["gate_rank"], config.hidden_size
         streams = len(LOOP_STREAMS)
-        # down (S, r, 2D) and [gain; forget] (S, 2D, r), bf16.
+        from vllm.config import get_current_vllm_config_or_none
+
+        vllm_config = get_current_vllm_config_or_none()
+        dtype = vllm_config.model_config.dtype if vllm_config is not None else torch.bfloat16
+        # down (S, r, 2D) and [gain; forget] (S, 2D, r), in the model's dtype.
         self.register_buffer(
             "controller_down",
-            torch.empty(streams, rank, 2 * width, dtype=torch.bfloat16),
+            torch.empty(streams, rank, 2 * width, dtype=dtype),
             persistent=False,
         )
         self.register_buffer(
             "controller_gain_forget",
-            torch.empty(streams, 2 * width, rank, dtype=torch.bfloat16),
+            torch.empty(streams, 2 * width, rank, dtype=dtype),
             persistent=False,
         )
         self.controllers = nn.ModuleDict(

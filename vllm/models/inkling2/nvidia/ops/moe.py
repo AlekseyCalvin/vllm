@@ -16,6 +16,7 @@ from .mxfp8 import _mxfp8_block, _store_mxfp8_block
 from .nvfp4 import FP32_MAX, _quantize_block, _quantize_columns, _store_block
 from .seq_parallel import HALO_ROWS, SeqParallel
 from .trtllm_bmm import ExpertPlan, operand
+from .pdl import PDL
 
 
 @triton.jit
@@ -624,7 +625,8 @@ def _fused_route_kernel(
     bias = _load_bias(Bias, E, E_POW2)
     lo = tl.load(ExpertBounds)
     hi = tl.load(ExpertBounds + 1)
-    tl.extra.cuda.gdc_wait()
+    if PDL:
+        tl.extra.cuda.gdc_wait()
     if pid < ROUTERS:
         _k_group_tile(
             X,
@@ -748,8 +750,10 @@ def _route_tokens_kernel(
     bias = _load_bias(Bias, E, E_POW2)
     lo = tl.load(ExpertBounds)
     hi = tl.load(ExpertBounds + 1)
-    tl.extra.cuda.gdc_wait()
-    tl.extra.cuda.gdc_launch_dependents()
+    if PDL:
+        tl.extra.cuda.gdc_wait()
+    if PDL:
+        tl.extra.cuda.gdc_launch_dependents()
     token = tl.full((1,), tl.program_id(0), tl.int64)
     padding = None
     if Padding is not None:
@@ -797,9 +801,11 @@ def _scatter_kernel(
     token = tl.program_id(0).to(tl.int64)
     # The tokens are complete before the routing kernel starts.
     quantized = _quantize_x(X, token, H, NVFP4, HEAD, TAIL)
-    tl.extra.cuda.gdc_wait()
+    if PDL:
+        tl.extra.cuda.gdc_wait()
     if LAUNCH_DEPENDENTS:
-        tl.extra.cuda.gdc_launch_dependents()
+        if PDL:
+            tl.extra.cuda.gdc_launch_dependents()
     dst, local = _place_rows(
         Starts, Ids, Ranks, Weights, Src2Dst, Gammas, Rows, token, TOPK, LOCAL_POW2
     )
@@ -844,7 +850,8 @@ def _scatter_nvfp4_kernel(
     x = X + token * H
     # The tokens are complete before the routing kernel starts.
     amax = _row_amax(x, H)
-    tl.extra.cuda.gdc_wait()
+    if PDL:
+        tl.extra.cuda.gdc_wait()
     dst, local = _place_rows(
         Starts, Ids, Ranks, Weights, Src2Dst, Gammas, Rows, token, TOPK, LOCAL_POW2
     )
@@ -1072,9 +1079,11 @@ def _combine_kernel(
     launch_pdl: tl.constexpr,
 ):
     if launch_pdl:
-        tl.extra.cuda.gdc_wait()
+        if PDL:
+            tl.extra.cuda.gdc_wait()
     if launch_pdl and LAUNCH_DEPENDENTS:
-        tl.extra.cuda.gdc_launch_dependents()
+        if PDL:
+            tl.extra.cuda.gdc_launch_dependents()
     token = tl.program_id(0).to(tl.int64)
     cols = tl.program_id(1) * BLOCK + tl.arange(0, BLOCK)
     acc = tl.zeros((BLOCK,), tl.float32)

@@ -15,6 +15,7 @@ import torch
 from vllm.models.inkling2.nvidia.ops.norm import rsqrt
 from vllm.platforms import current_platform
 from vllm.triton_utils import tl, tldevice, triton
+from .pdl import PDL
 
 
 @triton.jit
@@ -77,7 +78,8 @@ def _attn_res_kernel(
     launch_pdl: tl.constexpr,
 ):
     if launch_pdl:
-        tl.extra.cuda.gdc_wait()
+        if PDL:
+            tl.extra.cuda.gdc_wait()
     # One program per (token, query).
     t = tl.program_id(1).to(tl.int64)
     q_off = tl.program_id(0) * D
@@ -193,7 +195,8 @@ def _attn_res_row_kernel(
     launch_pdl: tl.constexpr,
 ):
     if launch_pdl:
-        tl.extra.cuda.gdc_wait()
+        if PDL:
+            tl.extra.cuda.gdc_wait()
     # Small batches: one program per (token, query) holds the row in registers
     # as a power-of-2 head [0, BLOCK_A) and a masked tail [BLOCK_A, D), so the
     # sources are read twice instead of three times.

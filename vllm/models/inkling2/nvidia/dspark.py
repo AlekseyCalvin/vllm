@@ -487,7 +487,7 @@ class Inkling2DSparkModel(nn.Module):
         """Finish sharing the target's normalized embeddings and LM head (its
         `embed_tokens` and `lm_head` are aliased by `load_dspark_model`)
         and derive the weights that depend on them."""
-        assert self.lm_head is not None and self.lm_head.weight.dtype == torch.bfloat16
+        assert self.lm_head is not None and self.lm_head.weight.dtype in (torch.bfloat16, torch.float16)
         self.model.embed_norm = target_model.model.embed_norm
         head = self.model.markov_head
         head.rnn_bias = torch.empty_like(head.rnn_proj.bias, dtype=torch.float32)

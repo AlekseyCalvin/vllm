@@ -39,11 +39,12 @@ class Inkling2QuantConfig(QuantizationConfig):
 
     @classmethod
     def get_supported_act_dtypes(cls) -> list[torch.dtype]:
-        return [torch.bfloat16]
+        # FP16 is Turing's only 16-bit float; the Triton expert and attention paths run it.
+        return [torch.bfloat16, torch.float16]
 
     @classmethod
     def get_min_capability(cls) -> int:
-        return 80
+        return 75
 
     @staticmethod
     def get_config_filenames() -> list[str]:

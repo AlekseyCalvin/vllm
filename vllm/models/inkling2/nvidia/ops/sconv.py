@@ -28,6 +28,8 @@ from vllm.models.inkling2.nvidia.ops.norm import qr_clip_rel_tokens, rsqrt
 from vllm.platforms import current_platform
 from vllm.triton_utils import tl, triton
 
+from .pdl import PDL
+
 
 @triton.jit
 def _cached_taps(
@@ -251,7 +253,8 @@ def _conv(
         cached2 = _cached_tap(*taps, 1)
         cached3 = _cached_tap(*taps, 0)
         if launch_pdl:
-            tl.extra.cuda.gdc_wait()
+            if PDL:
+                tl.extra.cuda.gdc_wait()
 
     dtype = cache_ptr.dtype.element_ty
     cur = tl.load(x_ptr + toff[:, None] * stride_x + coff[None, :], mask=tc_mask)
@@ -340,7 +343,8 @@ def _sconv_kernel(
     tile_reads_cache = True
     if SKIP_IDLE_CACHE:
         if launch_pdl:
-            tl.extra.cuda.gdc_wait()
+            if PDL:
+                tl.extra.cuda.gdc_wait()
         # Request starts are non-decreasing over real tokens, and padding
         # tokens have start 0: no token of the tile is among the first W - 1
         # of its request unless the largest start is after first - (W - 1).
@@ -563,10 +567,12 @@ def _attn_prologue_kernel(
     launch_pdl: tl.constexpr,
 ):
     if launch_pdl:
-        tl.extra.cuda.gdc_wait()
+        if PDL:
+            tl.extra.cuda.gdc_wait()
     # The decode attention kernel prefetches cached keys meanwhile.
     if launch_pdl:
-        tl.extra.cuda.gdc_launch_dependents()
+        if PDL:
+            tl.extra.cuda.gdc_launch_dependents()
     # Programs (tile, head, 0 | 1) run the K | V conv of one KV head; programs
     # (tile, head, 2) clip q of QR_TOKENS of the tile's tokens and programs
     # (tile, head, 3 + c) their r and column block c of the relative logits.
@@ -712,7 +718,8 @@ def _qr_rel_kernel(
         BLOCK_E,
     )
     if launch_pdl:
-        tl.extra.cuda.gdc_wait()
+        if PDL:
+            tl.extra.cuda.gdc_wait()
 
 
 @triton.jit

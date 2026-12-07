@@ -24,6 +24,7 @@ from vllm.utils.torch_utils import kv_cache_dtype_str_to_dtype
 
 from . import use_sm100_kernels
 from .attention_sm90 import MODE_GATED, MODE_PARTIAL, rel_attention
+from .pdl import PDL
 
 TRITON_39 = HAS_TRITON and (version.parse(triton.__version__) >= version.parse("3.9.0"))
 
@@ -291,7 +292,8 @@ def _gate_sink_kernel(
     launch_pdl: tl.constexpr,
 ):
     if launch_pdl:
-        tl.extra.cuda.gdc_wait()
+        if PDL:
+            tl.extra.cuda.gdc_wait()
     row = tl.program_id(0).to(tl.int64)
     col = tl.program_id(1) * BLOCK + tl.arange(0, BLOCK)
     mask = col < H * D
@@ -474,7 +476,8 @@ def _rel_decode_combine_kernel(
         gate = tl.load(Gate + row * stride_gate + head * D + offs_d).to(tl.float32)
         sink = tl.load(Sink + row * stride_sink + head).to(tl.float32)
     if launch_pdl:
-        tl.extra.cuda.gdc_wait()
+        if PDL:
+            tl.extra.cuda.gdc_wait()
     y_ptrs = Y + row * H * D + head * D + offs_d
     if row >= num_actual_tokens:
         tl.store(y_ptrs, tl.zeros([BLOCK_D], tl.float32))

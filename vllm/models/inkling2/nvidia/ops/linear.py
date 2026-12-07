@@ -7,6 +7,8 @@ import torch
 
 from vllm.platforms import current_platform
 from vllm.triton_utils import tl, triton
+
+from .pdl import PDL
 from vllm.utils.flashinfer import is_flashinfer_autotuning
 from vllm.utils.mem_utils import get_max_shared_memory_bytes
 
@@ -134,7 +136,8 @@ def _k_group_kernel(
     if SPLIT and tl.program_id(1) == 0:
         _prefetch_k_group_tile(W, N, K, BN, tl.program_id(0), tl.program_id(2))
     if launch_pdl:
-        tl.extra.cuda.gdc_wait()
+        if PDL:
+            tl.extra.cuda.gdc_wait()
     _k_group_tile(
         X,
         W,
@@ -156,7 +159,8 @@ def _k_group_sum_kernel(
     Partials, Y, MN, GROUPS: tl.constexpr, BLOCK: tl.constexpr, launch_pdl: tl.constexpr
 ):
     if launch_pdl:
-        tl.extra.cuda.gdc_wait()
+        if PDL:
+            tl.extra.cuda.gdc_wait()
     offs = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
     mask = offs < MN
     total = tl.load(Partials + offs, mask)
@@ -184,9 +188,11 @@ def _k_group_tma_kernel(
     GROUP_TILES: tl.constexpr = 1024 // BK
     rows = tl.program_id(1) * BM
     cols = tl.program_id(0) * BN
-    tl.extra.cuda.gdc_wait()
+    if PDL:
+        tl.extra.cuda.gdc_wait()
     if LAUNCH_DEPENDENTS:
-        tl.extra.cuda.gdc_launch_dependents()
+        if PDL:
+            tl.extra.cuda.gdc_launch_dependents()
     total = tl.zeros((BM, BN), tl.float32)
     partial = tl.zeros((BM, BN), tl.float32)
     for tile in tl.range(TILES, warp_specialize=True):
